@@ -1,0 +1,29 @@
+# Dependencies
+node_modules/
+pnpm-store/
+
+# Environment files
+.env
+.env.*
+!.env.example
+
+# Logs and runtime artifacts
+*.log
+logs/
+*.pid
+
+# Build and test outputs
+dist/
+build/
+coverage/
+.nyc_output/
+.cache/
+
+# Editor and OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Local test results
+load-test/results/

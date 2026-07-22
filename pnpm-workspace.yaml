@@ -1,0 +1,6 @@
+packages:
+  - "services/*"
+  - "packages/*"
+allowBuilds:
+  msgpackr-extract: true
+

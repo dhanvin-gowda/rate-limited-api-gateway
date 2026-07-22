@@ -1,0 +1,33 @@
+{
+  "name": "@gateway/gateway",
+  "version": "1.0.0",
+  "private": true,
+  "main": "src/index.js",
+  "scripts": {
+    "dev": "nodemon src/index.js",
+    "start": "node src/index.js",
+    "start:3": "pnpm exec node src/three-gateways.js",
+    "test": "jest"
+  },
+  "dependencies": {
+    "@gateway/shared": "workspace:*",
+    "bullmq": "^5.7.0",
+    "dotenv": "^17.4.2",
+    "express": "^4.19.2",
+    "ioredis": "^5.4.1",
+    "jsonwebtoken": "^9.0.2",
+    "mongoose": "^8.4.0",
+    "opossum": "^8.5.0",
+    "pino": "^9.1.0",
+    "pino-http": "^10.1.0",
+    "prom-client": "^15.1.2",
+    "rate-limiter-flexible": "^5.0.3",
+    "uuid": "^9.0.1",
+    "zod": "^3.23.8"
+  },
+  "devDependencies": {
+    "jest": "^29.7.0",
+    "nodemon": "^3.1.0",
+    "supertest": "^7.0.0"
+  }
+}

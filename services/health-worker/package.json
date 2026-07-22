@@ -1,0 +1,25 @@
+{
+  "name": "@gateway/health-worker",
+  "version": "1.0.0",
+  "private": true,
+  "main": "src/index.js",
+  "scripts": {
+    "dev": "nodemon src/index.js",
+    "start": "node src/index.js",
+    "test": "jest"
+  },
+  "dependencies": {
+    "@gateway/shared": "workspace:*",
+    "axios": "^1.7.2",
+    "bullmq": "^5.7.0",
+    "dotenv": "^17.4.2",
+    "express": "^4.19.0",
+    "ioredis": "^5.4.1",
+    "node-cron": "^3.0.3",
+    "pino": "^9.1.0"
+  },
+  "devDependencies": {
+    "jest": "^29.7.0",
+    "nodemon": "^3.1.0"
+  }
+}

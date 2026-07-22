@@ -1,0 +1,19 @@
+{
+  "name": "rate-limited-ai-gateway",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Rate-limited multi-tenant API gateway routing across multiple AI model providers with failover and queueing.",
+  "scripts": {
+    "dev": "node scripts/dev.js",
+    "dev:docker": "docker compose --profile monitoring up --build --remove-orphans",
+    "down": "docker compose down --remove-orphans",
+    "logs": "docker compose logs -f",
+    "test": "pnpm -r test",
+    "lint": "pnpm -r lint",
+    "loadtest": "k6 run load-test/k6/scenarios/concurrent-requests.js"
+  },
+  "engines": {
+    "node": ">=18",
+    "pnpm": ">=8"
+  }
+}
