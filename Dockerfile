@@ -3,7 +3,7 @@
 # ──────────────────────────────────────────────
 # Base stage – pnpm workspace install
 # ──────────────────────────────────────────────
-FROM node:20-alpine AS base
+FROM node:22-alpine AS base
 RUN corepack enable && corepack prepare pnpm@latest --activate
 WORKDIR /app
 
@@ -47,9 +47,9 @@ CMD ["pnpm", "--filter", "@gateway/health-worker", "start"]
 # ──────────────────────────────────────────────
 # Frontend – static files served with `serve`
 # ──────────────────────────────────────────────
-FROM node:20-alpine AS frontend
+FROM node:22-alpine AS frontend
 RUN npm install -g serve
 WORKDIR /app
 COPY --from=base /app/services/frontend/dist ./dist
 EXPOSE 8080
-CMD serve -s dist -l ${PORT:-8080}
+ENTRYPOINT ["sh", "-c", "serve -s dist -l ${PORT:-8080}"]
