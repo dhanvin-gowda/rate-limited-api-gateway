@@ -1,0 +1,17 @@
+node_modules
+**/node_modules
+dist
+build
+coverage
+.git
+.env
+.env.*
+!.env.example
+*.log
+logs
+.vscode
+.idea
+.DS_Store
+Thumbs.db
+load-test/results
+monitoring/grafana/grafana-ui

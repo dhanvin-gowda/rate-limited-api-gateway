@@ -1,5 +1,0 @@
-{
-  "deploy": {
-    "startCommand": "pnpm --filter @gateway/gateway start"
-  }
-}
