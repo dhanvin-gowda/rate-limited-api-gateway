@@ -4,7 +4,8 @@
   "private": true,
   "description": "Rate-limited multi-tenant API gateway routing across multiple AI model providers with failover and queueing.",
   "scripts": {
-    "dev": "pnpm --filter @gateway/gateway start",
+    "start": "pnpm --filter @gateway/gateway start",
+    "dev":"node scripts/dev.js",
     "dev:docker": "docker compose --profile monitoring up --build --remove-orphans",
     "down": "docker compose down --remove-orphans",
     "logs": "docker compose logs -f",
