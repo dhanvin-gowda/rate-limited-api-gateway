@@ -20,11 +20,6 @@ RUN pnpm install --frozen-lockfile
 # Copy full source
 COPY . .
 
-# Build the frontend (VITE_GATEWAY_URL injected as build arg)
-ARG VITE_GATEWAY_URL=""
-ENV VITE_GATEWAY_URL=$VITE_GATEWAY_URL
-RUN cd services/frontend && pnpm build
-
 # ──────────────────────────────────────────────
 # Gateway – Express API server
 # ──────────────────────────────────────────────
@@ -45,11 +40,19 @@ FROM base AS health-worker
 CMD ["pnpm", "--filter", "@gateway/health-worker", "start"]
 
 # ──────────────────────────────────────────────
+# Frontend build – Vite produces static assets
+# ──────────────────────────────────────────────
+FROM base AS frontend-build
+ARG VITE_GATEWAY_URL=""
+ENV VITE_GATEWAY_URL=$VITE_GATEWAY_URL
+RUN cd services/frontend && pnpm build
+
+# ──────────────────────────────────────────────
 # Frontend – static files served with `serve`
 # ──────────────────────────────────────────────
 FROM node:22-alpine AS frontend
 RUN npm install -g serve
 WORKDIR /app
-COPY --from=base /app/services/frontend/dist ./dist
+COPY --from=frontend-build /app/services/frontend/dist ./dist
 EXPOSE 8080
 ENTRYPOINT ["sh", "-c", "serve -s dist -l ${PORT:-8080}"]
