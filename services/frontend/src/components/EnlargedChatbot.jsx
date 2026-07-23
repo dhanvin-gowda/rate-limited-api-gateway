@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Send, Bot, User, Sparkles, Clock, AlertTriangle, ShieldAlert, Cpu, RefreshCw, Zap } from 'lucide-react';
 
-const GATEWAY_URL = 'http://localhost:8001';
+const GATEWAY_URL = import.meta.env.VITE_GATEWAY_URL || 'http://localhost:8001';
 
 export default function EnlargedChatbot({ onMetricsUpdate, systemStatus }) {
   const [messages, setMessages] = useState([
