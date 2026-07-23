@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Send, Bot, User, Sparkles, Clock, AlertTriangle, ShieldAlert, Cpu, RefreshCw, Zap } from 'lucide-react';
 
-const GATEWAY_URL = import.meta.env.VITE_GATEWAY_URL || 'http://localhost:8001';
+const GATEWAY_URL = import.meta.env.VITE_GATEWAY_URL || 'http://zippy-joy-production-0dcf.up.railway.app';
 
 export default function EnlargedChatbot({ onMetricsUpdate, systemStatus }) {
   const [messages, setMessages] = useState([
@@ -148,7 +148,7 @@ export default function EnlargedChatbot({ onMetricsUpdate, systemStatus }) {
         {
           id: Date.now(),
           sender: 'ai',
-          text: `❌ **Backend Error**: ${err.message}\n\nMake sure the Gateway service is running on \`http://localhost:8001\` (\`npm run dev\` or \`docker compose up\`).`,
+          text: `❌ **Backend Error**: ${err.message}\n\nMake sure the Gateway service is running on \`http://zippy-joy-production-0dcf.up.railway.app\` (\`npm run dev\` or \`docker compose up\`).`,
           category: 'error',
           provider: 'Gateway Error Handler',
           latencyMs: Date.now() - startTime,

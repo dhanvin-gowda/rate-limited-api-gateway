@@ -6,7 +6,7 @@ import PrometheusGrafanaGraph from './components/PrometheusGrafanaGraph';
 import HealthWorkerStatus from './components/HealthWorkerStatus';
 import './index.css';
 
-const GATEWAY_URL = import.meta.env.VITE_GATEWAY_URL || 'http://localhost:8001';
+const GATEWAY_URL = import.meta.env.VITE_GATEWAY_URL || 'http://zippy-joy-production-0dcf.up.railway.app';
 
 export default function App() {
   const [systemStatus, setSystemStatus] = useState(null);
