@@ -1,14 +1,10 @@
 const path = require("path");
 const fs = require("fs");
-const { user } = require("../database/mongodb.js")
-const { search_cache, create_cache } = require("../lib/redis.js");
+const crypto = require("crypto");
+const { user } = require("../database/mongodb.js");
+const { client: redisClient } = require("../../../../packages/shared/redisClient");
+const { getClientKey } = require("../middleware/rateLimiter.middleware");
 const dotenv = require("dotenv");
-let enqueueJob;
-try {
-    ({ enqueueJob } = require("../queue/producer"));
-} catch (err) {
-    // producer may be absent in some environments; that's fine
-}
 const CircuitBreaker = require('opossum');
 
 let currentDir = __dirname;
@@ -207,7 +203,7 @@ async function callGemini(message) {
                 "Authorization": `Bearer ${process.env.GOOGLE_GEMINI}`
             },
             body: JSON.stringify({
-                model: "gemini-2.5-flash",
+                model: "gemini-2.0-flash",
                 messages: [{ role: "user", content: message }]
             })
         }
@@ -352,82 +348,58 @@ async function callWithFallback(message) {
     throw new Error("All fallback providers exhausted. No provider returned a successful response.");
 }
 
-/** Extracts plain-text answer from OpenAI-compatible or Gemma response bodies. */
-function extractAiResponse(data) {
-    if (data?.choices?.[0]?.message?.content) {
-        return data.choices[0].message.content;
-    }
-    const gemmaText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-    if (gemmaText) return gemmaText;
-    return null;
-}
-
-/** Resolves the model identifier from an API response body. */
-function extractModelName(data, fallback) {
-    return data?.model || fallback;
-}
 
 const aiprovider = async (req, res) => {
     try {
         const message = req.body?.message || "Explain the importance of fast language models";
-        const cacheModel = req.body?.model || "fallback";
 
-        // 1. Redis semantic cache — before any provider API call
-        const cachedResponse = await search_cache(cacheModel, message);
-        if (cachedResponse) {
-            console.log("[Cache] Hit — returning cached response.");
-            return res.status(200).json({ source: "cache", response: cachedResponse });
+        const normalizedMsg = message.trim().toLowerCase();
+        const cacheHash = crypto.createHash("md5").update(normalizedMsg).digest("hex");
+        const cacheKey = `chat:cache:${cacheHash}`;
+
+        // Check Redis Cache for duplicate prompt
+        try {
+            if (redisClient.status !== "ready") {
+                await redisClient.connect().catch(() => {});
+            }
+            const cachedResponse = await redisClient.get(cacheKey);
+            if (cachedResponse) {
+                console.log(`[Redis Cache HIT] Returning cached response for prompt: "${message.substring(0, 30)}..."`);
+                const parsedPayload = JSON.parse(cachedResponse);
+                res.header("X-Cache", "HIT");
+                return res.status(200).json({
+                    ...parsedPayload,
+                    cached: true,
+                    cacheHit: true,
+                });
+            }
+        } catch (cacheErr) {
+            console.warn("[Redis Cache] Lookup warning:", cacheErr.message);
         }
 
-        // 2. MongoDB exact-match lookup by prompt (stored as question)
-        const dbEntry = await user.findOne({ question: message });
-        const questionExistsInDb = !!dbEntry;
-        if (dbEntry?.answer) {
-            console.log("[DB] Hit — returning stored answer.");
-            return res.status(200).json({ source: "db", response: dbEntry.answer });
-        }
+        try { await user.create({ question: message, answer: "processing" }); } catch (e) {}
 
-        // 3. Classify the prompt using Groq (first external API call)
+        // 1. Classify the prompt using Groq
         const { response: classificationResponse, data: classResp } = await classifyPrompt(message);
+
         if (!classificationResponse.ok) {
             console.error("Groq classification API response error:", classResp);
             return res.status(classificationResponse.status).json(classResp);
         }
 
+        // Retrieve prompt type from response
         let promptType = "";
-        if (classResp.choices?.[0]) {
+        if (classResp.choices && classResp.choices[0]) {
             const msg = classResp.choices[0].message;
             promptType = (typeof msg === "object" && msg !== null) ? (msg.content || "") : (msg || "");
         }
+
         promptType = promptType.trim().toLowerCase();
         console.log(`Classified prompt type: "${promptType}"`);
 
-        const resolvedModel = deepseek.includes(promptType) ? "deepseek-chat"
-            : gemma.includes(promptType)  ? "gemma-4-26b-a4b-it"
-            : gemini.includes(promptType) ? "gemini-2.5-flash"
-            : groq.includes(promptType)   ? "llama-3.3-70b-versatile"
-            : "fallback";
-
-        // Retry cache with the resolved model before calling the provider API
-        if (resolvedModel !== cacheModel) {
-            const cachedByModel = await search_cache(resolvedModel, message);
-            if (cachedByModel) {
-                console.log(`[Cache] Hit for model "${resolvedModel}" — returning cached response.`);
-                return res.status(200).json({ source: "cache", response: cachedByModel });
-            }
-        }
-
-        // 4. Route to LLM provider
+        // 2. Route to the appropriate provider; on rate-limit / subscription
+        //    failure automatically drain to the full fallback chain.
         let providerResponse, finalData;
-
-        // If configured to use queue, enqueue and return Accepted
-        if (process.env.USE_QUEUE === "true" && typeof enqueueJob === "function") {
-            const job = await enqueueJob("completion", { message, resolvedModel, promptType, cacheModel }, {
-                attempts: 5,
-                priority: 2,
-            });
-            return res.status(202).json({ queued: true, jobId: job.id });
-        }
 
         if (deepseek.includes(promptType)) {
             const state = deepseekPrimaryCircuit.opened ? "OPEN" : deepseekPrimaryCircuit.halfOpen ? "HALF-OPEN" : "CLOSED";
@@ -438,6 +410,7 @@ const aiprovider = async (req, res) => {
                 console.warn(`[Primary] DeepSeek failed — ${err.message}. Falling back to chain...`);
                 ({ response: providerResponse, data: finalData } = await callWithFallback(message));
             }
+
         } else if (gemma.includes(promptType)) {
             const state = gemmaPrimaryCircuit.opened ? "OPEN" : gemmaPrimaryCircuit.halfOpen ? "HALF-OPEN" : "CLOSED";
             console.log(`Routing to Gemma (circuit: ${state}) for prompt type: "${promptType}"`);
@@ -447,6 +420,7 @@ const aiprovider = async (req, res) => {
                 console.warn(`[Primary] Gemma failed — ${err.message}. Falling back to chain...`);
                 ({ response: providerResponse, data: finalData } = await callWithFallback(message));
             }
+
         } else if (gemini.includes(promptType)) {
             const state = geminiPrimaryCircuit.opened ? "OPEN" : geminiPrimaryCircuit.halfOpen ? "HALF-OPEN" : "CLOSED";
             console.log(`Routing to Gemini (circuit: ${state}) for prompt type: "${promptType}"`);
@@ -456,6 +430,7 @@ const aiprovider = async (req, res) => {
                 console.warn(`[Primary] Gemini failed — ${err.message}. Falling back to chain...`);
                 ({ response: providerResponse, data: finalData } = await callWithFallback(message));
             }
+
         } else if (groq.includes(promptType)) {
             const state = groqPrimaryCircuit.opened ? "OPEN" : groqPrimaryCircuit.halfOpen ? "HALF-OPEN" : "CLOSED";
             console.log(`Routing to Groq (circuit: ${state}) for prompt type: "${promptType}"`);
@@ -465,27 +440,85 @@ const aiprovider = async (req, res) => {
                 console.warn(`[Primary] Groq failed — ${err.message}. Falling back to chain...`);
                 ({ response: providerResponse, data: finalData } = await callWithFallback(message));
             }
+
         } else {
             console.log(`No direct provider matched "${promptType}" — running full fallback chain...`);
             ({ response: providerResponse, data: finalData } = await callWithFallback(message));
         }
 
-        const answer = extractAiResponse(finalData);
-        const model = extractModelName(finalData, resolvedModel);
+        console.log(finalData);
+        const answerContent = finalData?.choices?.[0]?.message?.content ||
+            finalData?.candidates?.[0]?.content?.parts?.[0]?.text ||
+            JSON.stringify(finalData);
 
-        // 5. Persist — skip DB insert when prompt already exists; always cache fresh API response
-        if (!questionExistsInDb && answer) {
-            await user.create({ question: message, answer });
-        }
-        if (answer) {
-            await create_cache(model, message, answer);
+        // 1. Store in MongoDB if available
+        try {
+            await user.create({ question: message, answer: answerContent });
+        } catch (e) {}
+
+        // 2. Store in Redis Chat History List
+        try {
+            if (redisClient.status !== "ready") {
+                await redisClient.connect().catch(() => {});
+            }
+            const clientKey = getClientKey(req);
+            const chatEntry = JSON.stringify({
+                id: `chat_${Date.now()}`,
+                clientKey,
+                question: message,
+                answer: answerContent,
+                classifiedCategory: promptType,
+                provider: finalData?.model || "Groq Llama-3.3",
+                timestamp: new Date().toISOString()
+            });
+
+            await redisClient.rpush(`chat:history:${clientKey}`, chatEntry);
+            await redisClient.ltrim(`chat:history:${clientKey}`, -50, -1);
+
+            await redisClient.rpush("chat:history:global", chatEntry);
+            await redisClient.ltrim("chat:history:global", -50, -1);
+
+            console.log(`[Redis] Successfully stored chat data in Redis key "chat:history:${clientKey}" & "chat:history:global"`);
+        } catch (redisErr) {
+            console.warn("[Redis] Chat storage warning:", redisErr.message);
         }
 
-        res.status(providerResponse.status).json(finalData);
+        res.header("X-Cache", "MISS");
+        const responsePayload = {
+            ...finalData,
+            classifiedCategory: promptType,
+            cached: false,
+            cacheHit: false,
+        };
+
+        // Cache successful completion response in Redis for 24 hours (86400 seconds)
+        try {
+            if (providerResponse.status === 200) {
+                await redisClient.set(cacheKey, JSON.stringify(responsePayload), "EX", 86400);
+                console.log(`[Redis Cache STORE] Saved response to Redis key: ${cacheKey}`);
+            }
+        } catch (cacheStoreErr) {
+            console.warn("[Redis Cache] Store warning:", cacheStoreErr.message);
+        }
+
+        res.status(providerResponse.status).json(responsePayload);
     } catch (error) {
         console.error("Request failed:", error);
         res.status(500).json({ error: error.message });
     }
 };
 
-module.exports = { aiprovider };
+function getCircuitStatuses() {
+    return {
+        deepseek: deepseekPrimaryCircuit.opened ? "OPEN" : deepseekPrimaryCircuit.halfOpen ? "HALF-OPEN" : "CLOSED",
+        gemma: gemmaPrimaryCircuit.opened ? "OPEN" : gemmaPrimaryCircuit.halfOpen ? "HALF-OPEN" : "CLOSED",
+        gemini: geminiPrimaryCircuit.opened ? "OPEN" : geminiPrimaryCircuit.halfOpen ? "HALF-OPEN" : "CLOSED",
+        groq: groqPrimaryCircuit.opened ? "OPEN" : groqPrimaryCircuit.halfOpen ? "HALF-OPEN" : "CLOSED",
+        fallbackChain: FALLBACK_CHAIN.map(item => ({
+            name: item.name,
+            state: item.circuit.opened ? "OPEN" : item.circuit.halfOpen ? "HALF-OPEN" : "CLOSED"
+        }))
+    };
+}
+
+module.exports = { aiprovider, getCircuitStatuses };
