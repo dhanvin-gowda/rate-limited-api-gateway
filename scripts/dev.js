@@ -6,6 +6,7 @@ const services = [
   { name: "gateway", command: "pnpm --filter @gateway/gateway run dev" },
   { name: "worker", command: "pnpm --filter @gateway/worker run dev" },
   { name: "health-worker", command: "pnpm --filter @gateway/health-worker run dev" },
+  { name: "frontend", command: "pnpm --filter @gateway/frontend run dev" },
 ];
 
 function run(command, options = {}) {
