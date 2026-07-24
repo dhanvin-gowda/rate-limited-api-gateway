@@ -30,8 +30,10 @@ describe("rateLimiter middleware", () => {
         expect(res.status).not.toHaveBeenCalled();
     });
 
-    it("returns 429 with retry headers when Redis denies the request", async () => {
-        client.evalsha.mockResolvedValueOnce([0, 0, 2]);
+    it("queues and retries when Redis denies, then allows on refill", async () => {
+        client.evalsha
+            .mockResolvedValueOnce([0, 0, 2])
+            .mockResolvedValueOnce([1, 3, 0]);
 
         const app = express();
         app.use(rateLimiter);
@@ -41,8 +43,8 @@ describe("rateLimiter middleware", () => {
 
         const response = await request(app).get("/ping").set("x-api-key", "blocked");
 
-        expect(response.status).toBe(429);
-        expect(response.body.error).toBe("Too many requests");
-        expect(response.headers["retry-after"]).toBe("2");
+        expect(response.status).toBe(200);
+        expect(response.body.ok).toBe(true);
+        expect(response.headers["x-ratelimit-queued"]).toBe("true");
     });
 });

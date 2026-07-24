@@ -8,7 +8,7 @@ export default function EnlargedChatbot({ onMetricsUpdate, systemStatus }) {
     {
       id: 1,
       sender: 'ai',
-      text: 'Hello! I am connected to the Rate-Limited AI Gateway. Your prompts are categorized and summarized via **Groq**, rate-limited using a Redis Token Bucket, and routed to active model providers with automatic failover circuit breakers.\n\nHow can I help you today?',
+      text: 'Hello! I am connected to the Rate-Limited AI Gateway. Your prompts are categorized and summarized via **Groq**, rate-limited using a Redis Token Bucket with **FIFO queuing**, and routed to active model providers with automatic failover circuit breakers.\n\nWhen traffic is high, requests are queued (not rejected) and served first-in-first-out as tokens refill.\n\nHow can I help you today?',
       category: 'system',
       provider: 'Groq Llama-3.3',
       latencyMs: 120,
@@ -88,14 +88,15 @@ export default function EnlargedChatbot({ onMetricsUpdate, systemStatus }) {
 
       if (response.status === 429) {
         const errorData = await response.json().catch(() => ({}));
-        setLastError(`Rate limit exceeded (HTTP 429)! Retry after ${errorData.retryAfter || retryAfter || 1}s.`);
+        const queuedMs = errorData.queuedMs || 0;
+        setLastError(`Request queued for ${(queuedMs / 1000).toFixed(1)}s but still rate limited. Try again later.`);
 
         setMessages((prev) => [
           ...prev,
           {
             id: Date.now(),
             sender: 'ai',
-            text: `⚠️ **Rate Limit Exceeded (HTTP 429)**\n\nThe Redis token bucket capacity (10 tokens) has been exhausted for your key. Please wait **${errorData.retryAfter || 1} second(s)** before sending your next request.`,
+            text: `⚠️ **Rate Limit Exceeded (HTTP 429)**\n\nYour request was queued for **${(queuedMs / 1000).toFixed(1)}s** but the token bucket did not refill in time. Please wait **${errorData.retryAfter || retryAfter || 1} second(s)** before trying again.`,
             category: 'rate-limited',
             provider: 'TokenBucket Limiter',
             latencyMs: elapsed,
@@ -262,7 +263,7 @@ export default function EnlargedChatbot({ onMetricsUpdate, systemStatus }) {
             <div className="message-content-wrapper">
               <div className="message-card" style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', color: 'var(--text-muted)' }}>
                 <RefreshCw size={16} className="spin" />
-                <span>Classifying with Groq & routing through circuit breakers...</span>
+                <span>searching....</span>
               </div>
             </div>
           </div>

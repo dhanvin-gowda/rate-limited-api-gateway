@@ -4,6 +4,8 @@ const { client, TOKEN_BUCKET_SCRIPT, loadScript, strings, zsets } = require("../
 const BUCKET_CAPACITY = Number(process.env.RATE_LIMIT_BUCKET_CAPACITY) || 10;
 const REFILL_RATE = Number(process.env.RATE_LIMIT_REFILL_RATE) || 1;
 const KEY_PREFIX = process.env.RATE_LIMIT_KEY_PREFIX || "rl:tb:";
+const MAX_QUEUE_WAIT_MS = Number(process.env.RATE_LIMIT_MAX_QUEUE_WAIT_MS) || 30000;
+const POLL_INTERVAL_MS = 200;
 
 let scriptSha = null;
 
@@ -58,16 +60,39 @@ const rateLimiter = async (req, res, next) => {
         res.setHeader("X-RateLimit-Limit", BUCKET_CAPACITY);
         res.setHeader("X-RateLimit-Remaining", Math.max(0, remaining));
 
-        if (!allowed) {
-            res.setHeader("Retry-After", retryAfter);
-            return res.status(429).json({
-                error: "Too many requests",
-                message: "Rate limit exceeded. Try again later.",
-                retryAfter,
-            });
+        if (allowed) {
+            return next();
         }
 
-        next();
+        res.setHeader("X-RateLimit-Queued", "true");
+        res.setHeader("Retry-After", retryAfter);
+
+        const queueStart = Date.now();
+        let lastRemaining = remaining;
+        let lastRetryAfter = retryAfter;
+
+        while (Date.now() - queueStart < MAX_QUEUE_WAIT_MS) {
+            await new Promise((r) => setTimeout(r, POLL_INTERVAL_MS));
+
+            const result = await consumeToken(clientKey);
+            lastRemaining = result.remaining;
+            lastRetryAfter = result.retryAfter;
+
+            res.setHeader("X-RateLimit-Remaining", Math.max(0, result.remaining));
+            res.setHeader("Retry-After", result.retryAfter);
+
+            if (result.allowed) {
+                return next();
+            }
+        }
+
+        res.setHeader("X-RateLimit-Remaining", Math.max(0, lastRemaining));
+        return res.status(429).json({
+            error: "Too many requests",
+            message: "Request queued but rate limit still exceeded. Try again later.",
+            retryAfter: lastRetryAfter,
+            queuedMs: Date.now() - queueStart,
+        });
     } catch (err) {
         console.error("[RateLimiter] Redis unavailable — allowing request:", err.message);
         next();

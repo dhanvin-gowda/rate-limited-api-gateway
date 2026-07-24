@@ -1,6 +1,7 @@
 [build]
 builder = "dockerfile"
 dockerfilePath = "Dockerfile"
+target = "gateway"
 
 [deploy]
 startCommand = "pnpm --filter @gateway/gateway start"

@@ -1,5 +1,5 @@
 async function checkHealth() {
-    const apiKey = process.env.OPENROUTER_API_KEY;
+    const apiKey = process.env.OPEN_ROUTER;
     if (!apiKey) {
         return {
             status: "degraded",

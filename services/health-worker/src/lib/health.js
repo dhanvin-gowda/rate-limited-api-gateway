@@ -4,6 +4,7 @@ const { checkHealth: checkGeminiHealth } = require("../probes/gemini.probe");
 const { checkHealth: checkGemmaHealth } = require("../probes/gemma.probe");
 const { checkHealth: checkGroqHealth } = require("../probes/groq.probe");
 const { checkHealth: checkOpenRouterHealth } = require("../probes/openrouter.probe");
+const { checkGatewayHealth } = require("../probes/gateway.probe");
 
 function createCheck(name, status, details = {}) {
     return {
@@ -75,9 +76,22 @@ async function runHealthChecks(options = {}) {
         }
     })();
 
+    let gatewayCheck = createCheck("gateways", "healthy", { note: "skipped" });
+    try {
+        const gwResult = await checkGatewayHealth();
+        gatewayCheck = createCheck("gateways", gwResult.overallStatus, {
+            healthyCount: gwResult.healthyCount,
+            totalCount: gwResult.totalCount,
+            gateways: gwResult.gateways,
+        });
+    } catch (error) {
+        gatewayCheck = createCheck("gateways", "unhealthy", { error: error.message });
+    }
+
     const checks = {
         redis: redisCheck,
         bullmq: bullmqCheck,
+        gateways: gatewayCheck,
         providers: providerChecks,
         circuitBreaker: circuitBreakerCheck,
     };

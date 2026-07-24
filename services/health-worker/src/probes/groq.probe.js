@@ -1,5 +1,5 @@
 async function checkHealth() {
-    const apiKey = process.env.GROQ_API_KEY;
+    const apiKey = process.env.GROQ;
     if (!apiKey) {
         return {
             status: "degraded",
