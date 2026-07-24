@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Activity, RefreshCw, BarChart3, LineChart } from 'lucide-react';
 
-const GATEWAY_METRICS_URL = (import.meta.env.VITE_GATEWAY_URL || 'http://zippy-joy-production-0dcf.up.railway.app') + '/metrics';
+const GATEWAY_METRICS_URL = (import.meta.env.VITE_GATEWAY_URL || 'http://localhost:8001') + '/metrics';
 
 export default function PrometheusGrafanaGraph({ metrics }) {
   const [activeTab, setActiveTab] = useState('liveChart'); // 'liveChart' | 'rawPrometheus'

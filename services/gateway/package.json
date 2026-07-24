@@ -7,6 +7,7 @@
     "dev": "nodemon src/index.js",
     "start": "node src/index.js",
     "start:3": "pnpm exec node src/three-gateways.js",
+    "start:cluster": "node src/three-gateways.js",
     "test": "jest"
   },
   "dependencies": {

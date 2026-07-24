@@ -1,9 +1,15 @@
-const { startGateway } = require("./cluster");
+const { startGatewayCluster } = require("./cluster");
 
-const ports = [8000, 8001, 8002];
+const { startAll } = startGatewayCluster();
 
-ports.forEach((port) => {
-    startGateway(port);
-});
-
-console.log(`Started ${ports.length} gateways on ports: ${ports.join(", ")}`);
+startAll()
+    .then((results) => {
+        if (results.length === 0) {
+            console.error("No gateways could be started");
+            process.exit(1);
+        }
+    })
+    .catch((err) => {
+        console.error("Failed to start gateway cluster:", err);
+        process.exit(1);
+    });
