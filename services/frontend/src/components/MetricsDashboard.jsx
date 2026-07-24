@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Activity, Gauge, Zap, BarChart2, ShieldCheck, Play, CheckCircle2, AlertOctagon } from 'lucide-react';
 
-const GATEWAY_URL = import.meta.env.VITE_GATEWAY_URL || 'http://zippy-joy-production-0dcf.up.railway.app';
+const GATEWAY_URL = import.meta.env.VITE_GATEWAY_URL || 'http://localhost:8001';
 
 export default function MetricsDashboard({ metrics, systemStatus }) {
   const [burstLoading, setBurstLoading] = useState(false);

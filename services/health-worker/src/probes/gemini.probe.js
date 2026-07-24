@@ -1,5 +1,5 @@
 async function checkHealth() {
-    const apiKey = process.env.GEMINI_API_KEY;
+    const apiKey = process.env.GOOGLE_GEMINI;
     if (!apiKey) {
         return {
             status: "degraded",
